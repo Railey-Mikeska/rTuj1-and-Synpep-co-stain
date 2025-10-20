@@ -1,0 +1,447 @@
+library(dplyr)
+library(ggplot2)
+
+
+df <- read.csv("/Users/raileymikeska/Desktop/costain.csv")
+
+
+
+# Normalize gray values per MT and channel
+df <- df %>%
+  group_by(microtubule, channel) %>%
+  mutate(gray_norm = (gray.value - min(gray.value)) / (max(gray.value) - min(gray.value))) %>%
+  ungroup()
+
+#  Plot each MT separately with both channels overlaid (varied x axis)
+ggplot(df, aes(x = microns, y = gray_norm, color = channel)) +
+  geom_line(size = 1) +
+  facet_wrap(~microtubule) +   # one plot per MT
+  labs(x = "Microns", y = "Normalized Gray Value", color = "Channel") +
+  scale_color_manual(
+    values = c("channel1" = "#F564E3",   # bright blue
+               "channel2" = "darkgrey")   # soft magenta/pink
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14),
+    panel.grid = element_blank(),
+    legend.position = "top"
+  )
+
+
+# Plot each MT separately with both channels overlaid (freed x axis)
+ggplot(df, aes(x = microns, y = gray_norm, color = channel)) +
+  geom_line(size = 1) +
+  facet_wrap(~microtubule, scales = "free_x") +
+  labs(x = "Microns", y = "Scaled Gray Value (0–1)", color = "Channel") +
+  scale_color_manual(
+    values = c("channel1" = "#F564E3",   # bright blue
+               "channel2" = "darkgrey")   # soft magenta/pink
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14),
+    panel.grid = element_blank(),
+    legend.position = "top"
+  )
+
+
+
+
+
+
+---
+  # Function to do stepwise peak-trough scaling
+  scale_peaks_troughs <- function(x) {
+    scaled <- numeric(length(x))
+    scaled[1] <- 0
+    i <- 1
+    while(i < length(x)) {
+      # go forward to find next peak (values stop increasing)
+      peak_idx <- i
+      while(peak_idx < length(x) && x[peak_idx+1] >= x[peak_idx]) {
+        peak_idx <- peak_idx + 1
+      }
+      # scale segment from current position to peak
+      segment <- x[i:peak_idx]
+      scaled[i:peak_idx] <- (segment - min(segment)) / (max(segment) - min(segment))
+      
+      # go forward to find next trough (values stop decreasing)
+      trough_idx <- peak_idx
+      while(trough_idx < length(x) && x[trough_idx+1] <= x[trough_idx]) {
+        trough_idx <- trough_idx + 1
+      }
+      # scale segment from peak to trough
+      if(trough_idx > peak_idx) {
+        segment <- x[peak_idx:trough_idx]
+        scaled[peak_idx:trough_idx] <- (segment - min(segment)) / (max(segment) - min(segment))
+      }
+      
+      i <- trough_idx + 1
+    }
+    return(scaled)
+  }
+
+
+---
+
+# normalized values, using function above, that are stepwise peak-trough scaled. I like this one!
+  
+df_scaled <- df %>%
+  group_by(microtubule, channel) %>%      # scale separately per MT & channel
+  mutate(gray_norm = scale_peaks_troughs(gray.value)) %>%
+  ungroup()
+
+ggplot(df_scaled, aes(x = microns, y = gray_norm, color = channel)) +
+  geom_line(size = 1) +
+  facet_wrap(~microtubule, scales = "free_x", ncol = 2) +  # 2 columns × 3 rows
+  labs(x = "Microns", y = "Scaled Gray Value (0–1)", color = NULL) +  # remove "Channel"
+  scale_y_continuous(expand = expansion(mult = c(1, 1))) +
+  scale_color_manual(
+    values = c(
+      "channel1" = "#F564E3",    # pink for βIII-tubulin
+      "channel2" = "darkgrey"    # grey for pan-β-tubulin
+    ),
+    labels = c(
+      "channel1" = "βIII-tubulin",
+      "channel2" = "pan-β-tubulin"
+    )
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14, color = "black"),     # black text
+    axis.text = element_text(color = "black"),           # black axis numbers
+    axis.title = element_text(color = "black"),          # black axis titles
+    axis.line = element_line(color = "black"),           # black axis lines
+    axis.ticks = element_line(color = "black"),          # black tick marks
+    strip.text = element_text(size = 14, color = "black"), # facet labels bigger
+    legend.text = element_text(size = 16, color = "black"),  # << larger legend labels
+    legend.key.size = unit(1.2, "lines"),   
+    panel.grid = element_blank(),
+    legend.position = "top"
+  )
+
+  
+  
+# same thing as above but y axis is a bit different
+ggplot(df_scaled, aes(x = microns, y = gray_norm, color = channel)) +
+  geom_line(size = 1) +
+  facet_wrap(~microtubule, scales = "free_x") +
+  labs(x = "Microns", y = "Scaled Gray Value (0-1)", color = "Channel") +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.5, 0.5)),  # padding above/below
+    breaks = seq(0, 1, by = 1)             # tick marks every 0.1
+  ) +
+  scale_color_manual(
+    values = c("channel1" = "#F564E3",   # bright blue
+               "channel2" = "darkgrey")   # soft magenta/pink
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14),
+    panel.grid = element_blank(),
+    legend.position = "top"
+  )
+
+___
+# only channel 1
+library(dplyr)
+library(ggplot2)
+
+# Filter only channel 1
+df_channel1 <- df_scaled %>%
+  filter(channel == "channel1")
+
+# Plot each MT separately
+ggplot(df_channel1, aes(x = microns, y = gray_norm, group = microtubule)) +
+  geom_line(color = "#F564E3", size = 1) +
+  geom_point(color = "#F564E3", size = 1.8, alpha = 0.8) +
+  facet_wrap(~ microtubule, scales = "free_x") +
+  labs(
+    title = "Channel 1 Gray Values per Microtubule",
+    x = "Micron Position",
+    y = "Scaled Gray Value (0–1)"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    strip.text = element_text(face = "bold"),
+    panel.grid = element_blank()
+  )
+
+
+____
+
+
+
+
+
+
+
+# only channel 2
+library(dplyr)
+library(ggplot2)
+
+# Filter only channel 1
+df_channel1 <- df_scaled %>%
+  filter(channel == "channel2")
+
+# Plot each MT separately (no dots)
+ggplot(df_channel1, aes(x = microns, y = gray_norm, group = microtubule)) +
+  geom_line(color = "darkgrey", size = 1.2) +
+  facet_wrap(~microtubule, scales = "free_x", ncol = 2) +  # same layout style
+  labs(
+    x = "Microns",
+    y = "Scaled Gray Value (0–1)",
+    title = expression(beta*"III-tubulin (Channel 2)")
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(1, 1))) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14, color = "black"),
+    axis.text = element_text(color = "black"),
+    axis.title = element_text(color = "black"),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black"),
+    strip.text = element_text(size = 14, color = "black", face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold", color = "black"),
+    panel.grid = element_blank(),
+    panel.border = element_blank(),
+    legend.position = "none"   # single-channel plot, so no legend
+  )
+
+----
+  
+  library(dplyr)
+library(ggplot2)
+
+# Filter only channel 1
+df_channel1 <- df_scaled %>%
+  filter(channel == "channel1")
+
+# Plot each MT separately (no dots)
+ggplot(df_channel1, aes(x = microns, y = gray_norm, group = microtubule)) +
+  geom_line(color = "#F564E3", size = 1.2) +
+  facet_wrap(~microtubule, scales = "free_x", ncol = 2) +  # same layout style
+  labs(
+    x = "Microns",
+    y = "Scaled Gray Value (0–1)",
+    title = expression(beta*"III-tubulin (Channel 1)")
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(1, 1))) +
+  theme_minimal(base_size = 14) +
+  theme(
+    text = element_text(size = 14, color = "black"),
+    axis.text = element_text(color = "black"),
+    axis.title = element_text(color = "black"),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black"),
+    strip.text = element_text(size = 14, color = "black", face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold", color = "black"),
+    panel.grid = element_blank(),
+    panel.border = element_blank(),
+    legend.position = "none"   # single-channel plot, so no legend
+  )
+
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+# Filter for one microtubule (e.g., MT1)
+df_mt1 <- df %>% filter(microtubule == "MT1")
+
+# Plot
+ggplot(df_mt1, aes(x = microns, y = gray_scaled, color = channel)) +
+  geom_line(size = 1) +
+  scale_x_continuous(expand = expansion(mult = c(0.02, 0.02))) +  # padding on x-axis
+  labs(x = "Microns", y = "Scaled Gray Value (0=trough, 1=peak)", color = "Channel") +
+  theme_minimal() +
+  theme(text = element_text(size = 14))
+
+
+
+_____
+library(dplyr)
+
+# Compute Pearson correlation per microtubule
+cor_results <- df_scaled %>%
+  group_by(microtubule, microns) %>%
+  summarise(
+    channel1 = gray_norm[channel == "channel1"],
+    channel2 = gray_norm[channel == "channel2"],
+    .groups = "drop"
+  ) %>%
+  filter(!is.na(channel1) & !is.na(channel2)) %>%  # keep only positions with both channels
+  group_by(microtubule) %>%
+  summarise(
+    corr = cor(channel1, channel2, method = "pearson"),
+    .groups = "drop"
+  )
+
+cor_results
+
+
+____
+
+# plotting pearsons correlation now
+library(dplyr)
+library(ggplot2)
+
+# Wide format: one row per micron, paired values
+df_wide <- df_scaled %>%
+  group_by(microtubule, microns) %>%
+  summarise(
+    channel1 = gray_norm[channel == "channel1"],
+    channel2 = gray_norm[channel == "channel2"],
+    .groups = "drop"
+  ) %>%
+  filter(!is.na(channel1) & !is.na(channel2))
+
+# Scatter plot for Pearson correlation
+ggplot(df_wide, aes(x = channel1, y = channel2, color = channel1)) +
+  geom_point(size = 2, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  facet_wrap(~microtubule, scales = "free") +
+  labs(
+    title = "Pearson Correlation of Channel1 vs Channel2 per Microtubule",
+    x = "Channel 1 Gray Value (normalized)",
+    y = "Channel 2 Gray Value (normalized)",
+    color = "Channel 1 Gray"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    strip.text = element_text(face = "bold")
+  )
+
+
+__
+
+# mmm..... this is.. idk about the visuals 
+library(dplyr)
+library(ggplot2)
+
+# Keep only relevant channels
+df_long <- df_scaled %>%
+  filter(channel %in% c("channel1", "channel2"))
+
+# Create a combined factor so each microtubule-channel pair is separate
+df_long <- df_long %>%
+  mutate(micro_channel = paste(microtubule, channel, sep = "_"))
+
+# Heatmap: x = micron, y = micro_channel
+ggplot(df_long, aes(x = microns, y = micro_channel, fill = gray_norm)) +
+  geom_tile() +
+  scale_fill_viridis_c(option = "plasma") +
+  labs(
+    title = "Channel1 and Channel2 Gray Values Side by Side per Microtubule",
+    x = "Micron Position",
+    y = "Microtubule_Channel",
+    fill = "Gray Value"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.text.y = element_text(size = 10)
+  )
+
+____
+
+# Load necessary library
+library(ggplot2)
+
+# Example data: replace these with your real data
+# Each row = a paired measurement at the same micron
+data <- data.frame(
+  Channel1 = c(0.12, 0.20, 0.25, 0.30, 0.35),
+  Channel2 = c(0.15, 0.18, 0.22, 0.28, 0.33)
+)
+
+# Calculate Pearson correlation
+cor_test <- cor.test(data$Channel1, data$Channel2)
+cor_text <- paste0("r = ", round(cor_test$estimate, 2), 
+                   ", p = ", signif(cor_test$p.value, 2))
+
+# Plot
+ggplot(data, aes(x = Channel1, y = Channel2)) +
+  geom_point(size = 3, color = "blue") +                 # scatter points
+  geom_smooth(method = "lm", color = "red", se = FALSE) + # regression line
+  labs(
+    x = "Channel 1 gray value",
+    y = "Channel 2 gray value",
+    title = "Scatter plot with linear regression"
+  ) +
+  annotate("text", x = max(data$Channel1)*0.7, y = max(data$Channel2), 
+           label = cor_text, hjust = 0, size = 5) +       # add correlation
+  theme_minimal(base_size = 14)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+______
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Pivot df_scaled so Channel1 and Channel2 are side by side
+df_wide <- df_scaled %>%
+  select(microtubule, microns, channel, gray_norm) %>%
+  pivot_wider(
+    names_from = channel,
+    values_from = gray_norm
+  ) %>%
+  drop_na(channel1, channel2)  # remove rows where either channel is missing
+
+# Compute Pearson correlation across all MTs
+cor_test <- cor.test(df_wide$channel1, df_wide$channel2)
+cor_text <- paste0("r = ", round(cor_test$estimate, 2), 
+                   ", p = ", signif(cor_test$p.value, 2))
+
+# Plot all points with regression line
+ggplot(df_wide, aes(x = channel1, y = channel2)) +
+  geom_point(aes(color = microtubule), size = 2) +       # points colored by MT
+  geom_smooth(method = "lm", color = "black", se = FALSE) +  # linear regression line
+  labs(
+    x = "Channel 1 gray value",
+    y = "Channel 2 gray value",
+    title = "Channel 1 vs Channel 2 Scatter Plot with Regression"
+  ) +
+  annotate("text", x = max(df_wide$channel1)*0.7, y = max(df_wide$channel2), 
+           label = cor_text, hjust = 0, size = 5) +
+  theme_minimal(base_size = 14)
+
+___
